@@ -24,6 +24,8 @@ import org.jose4j.jwt.consumer.JwtConsumerBuilder;
 import org.jose4j.keys.resolvers.HttpsJwksVerificationKeyResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
 import se.curity.identityserver.sdk.Nullable;
 import se.curity.identityserver.sdk.service.HttpClient;
 
@@ -42,6 +44,7 @@ public final class JwksUriJwtValidator implements JwtValidator
     private final HttpsJwks _httpsJwks;
 
     private static final Logger _logger = LoggerFactory.getLogger(JwksUriJwtValidator.class);
+    private static final Marker MASK = MarkerFactory.getMarker("MASK");
 
     /**
      * Constructor
@@ -57,26 +60,43 @@ public final class JwksUriJwtValidator implements JwtValidator
     @Override
     public ValidatedJwtAttributes validateJwt(String jwt, String issuer, String audience, Set<String> excludeClaims) throws JwtValidationException
     {
+        return validateJwt(jwt, issuer, audience, excludeClaims, JwtTimeValidation.DEFAULT);
+    }
+
+    @Override
+    public ValidatedJwtAttributes validateJwt(String jwt, String issuer, String audience, Set<String> excludeClaims,
+                                              JwtTimeValidation timeValidation) throws JwtValidationException
+    {
         try
         {
-            var claims = createJwtConsumer(issuer, audience).processToClaims(jwt);
+            var claims = createJwtConsumer(issuer, audience, timeValidation).processToClaims(jwt);
             return ValidatedJwtAttributes.fromMap(claims.getClaimsMap(excludeClaims));
         }
         catch (InvalidJwtException e)
         {
-            _logger.warn("Invalid JWT: {}", e.getMessage());
+            // The message of InvalidJwtException contains the claims of the token, which may be PII
+            _logger.warn(MASK, "Invalid JWT: {}", e.getMessage());
             throw new JwtValidationException(e);
         }
     }
 
-    private JwtConsumer createJwtConsumer(String issuer, String audience)
+    private JwtConsumer createJwtConsumer(String issuer, String audience, JwtTimeValidation timeValidation)
     {
-        return new JwtConsumerBuilder()
+        var builder = new JwtConsumerBuilder()
                 .setRequireSubject()
                 .setExpectedAudience(audience)
                 .setExpectedIssuer(issuer)
-                .setVerificationKeyResolver(new HttpsJwksVerificationKeyResolver(_httpsJwks))
-                .build();
+                .setVerificationKeyResolver(new HttpsJwksVerificationKeyResolver(_httpsJwks));
+
+        builder.setAllowedClockSkewInSeconds((int) Math.min(Integer.MAX_VALUE,
+                timeValidation.allowedClockSkew().toSeconds()));
+
+        if (timeValidation.requireExpirationTime())
+        {
+            builder.setRequireExpirationTime();
+        }
+
+        return builder.build();
     }
 
     private static HttpsJwks createJwksResolver(@Nullable URI uri, @Nullable HttpClient httpClient)
