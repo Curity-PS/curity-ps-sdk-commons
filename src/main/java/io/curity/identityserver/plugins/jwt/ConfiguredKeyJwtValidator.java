@@ -52,9 +52,16 @@ public final class ConfiguredKeyJwtValidator implements JwtValidator
     @Override
     public ValidatedJwtAttributes validateJwt(String jwt, String issuer, String audience, Set<String> excludedClaims)
     {
+        return validateJwt(jwt, issuer, audience, excludedClaims, JwtTimeValidation.DEFAULT);
+    }
+
+    @Override
+    public ValidatedJwtAttributes validateJwt(String jwt, String issuer, String audience, Set<String> excludedClaims,
+                                              JwtTimeValidation timeValidation)
+    {
         try
         {
-            var claims = createJwtConsumer(issuer, audience).processToClaims(jwt);
+            var claims = createJwtConsumer(issuer, audience, timeValidation).processToClaims(jwt);
             return ValidatedJwtAttributes.fromMap(claims.getClaimsMap(excludedClaims));
         }
         catch (InvalidJwtException e)
@@ -65,13 +72,22 @@ public final class ConfiguredKeyJwtValidator implements JwtValidator
         }
     }
 
-    private JwtConsumer createJwtConsumer(String issuer, String audience)
+    private JwtConsumer createJwtConsumer(String issuer, String audience, JwtTimeValidation timeValidation)
     {
-        return new JwtConsumerBuilder()
+        var builder = new JwtConsumerBuilder()
                 .setRequireSubject()
                 .setExpectedAudience(audience)
                 .setExpectedIssuer(issuer)
-                .setVerificationKey(_cryptoStore.getPublicKey())
-                .build();
+                .setVerificationKey(_cryptoStore.getPublicKey());
+
+        builder.setAllowedClockSkewInSeconds((int) Math.min(Integer.MAX_VALUE,
+                timeValidation.allowedClockSkew().toSeconds()));
+
+        if (timeValidation.requireExpirationTime())
+        {
+            builder.setRequireExpirationTime();
+        }
+
+        return builder.build();
     }
 }
