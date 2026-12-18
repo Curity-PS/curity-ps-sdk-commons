@@ -269,6 +269,47 @@ def keystoreUrl = new File("src/test/resources/client.p12").toURI().toURL()
 def browser = HeadlessBrowser.create(keystoreUrl, "changeit")
 ```
 
+### MockCibaProvider
+
+An in-process OpenID Connect CIBA provider (poll mode) for testing backchannel authenticators that delegate to an
+upstream CIBA service. It serves discovery metadata, a JWKS, a backchannel authentication endpoint, a token endpoint
+and a userinfo endpoint over plain HTTP, and signs ID tokens with a generated RSA key.
+
+Script the token endpoint responses of the next backchannel authentication request. Each poll consumes one step and
+the last step is repeated; a request without a script stays pending:
+
+```groovy
+def provider = MockCibaProvider.start()   // clientId "ciba-client", clientSecret "ciba-secret"
+
+provider.scriptNextAuthentication(
+        MockCibaProvider.pending("Snedig redning"),
+        MockCibaProvider.success(sub: "user-1", name: "Kari Nordmann"))
+
+provider.rejectNextBackchannelRequest(400, "unknown_user_id")
+
+provider.backchannelRequests   // form parameters received, for assertions
+provider.tokenRequests
+```
+
+Other steps are `slowDown()`, `denied()`, `expired()` and `error(status, error, description)`. Set
+`provider.claimsInIdToken = false` to only return claims from userinfo.
+
+To reach the provider from a `CurityServerContainer`, start it with the host name the container uses for the host.
+The provider uses plain HTTP, so the HTTP client the plugin uses must allow the `http` scheme:
+
+```groovy
+def provider = MockCibaProvider.start(hostName: "host.testcontainers.internal")
+Testcontainers.exposeHostPorts(provider.port)
+```
+
+### TestHttpClient and TestClock
+
+`TestHttpClient` implements the SDK `HttpClient` on top of the JDK HTTP client, so plugin code can be unit tested
+against a real (mock) server such as `MockCibaProvider`. Plain HTTP only.
+
+`TestClock` is a `java.time.Clock` that only moves when `advance(Duration)` is called, for testing polling intervals
+and token expiry.
+
 ## Library Utilities
 
 ### JWT Validation
@@ -374,3 +415,88 @@ A typed wrapper over the introspection response map with null-safe getters:
 - `getAudiences()` — the `aud` claim as a list (handles both string and array formats)
 - `getTokenType()` — the `token_type` claim
 - `getExpiration()` — the `exp` claim
+
+
+### Backchannel authentication via an upstream CIBA provider
+
+The `ciba` package contains the building blocks for backchannel authenticators that delegate to an upstream OpenID
+Connect CIBA provider using the poll mode.
+
+#### `AbstractCibaProxyHandler`
+
+A `BackchannelAuthenticationHandler` that starts the upstream request, stores its state, polls the upstream token
+endpoint (at most once per upstream `interval`, honouring `slow_down`), verifies the ID token, fetches userinfo and
+builds the authentication attributes. Subclasses only provide the upstream request parameters:
+
+```java
+public final class MyBackchannelHandler extends AbstractCibaProxyHandler
+{
+    public MyBackchannelHandler(MyConfig config, OpenIdDiscoveryManagedObject<MyConfig> discovery)
+    {
+        super(CibaClient.fromDiscovery(discovery, ClientAuthentication.clientSecretBasic(config.getClientId(),
+                        config.getClientSecret()), config.getJson()),
+                IdTokenVerifier.fromDiscovery(discovery, config.getClientId()),
+                UserInfoClient.fromDiscovery(discovery, config.getJson()),
+                new BackchannelRequestStateStore(config.getSessionManager(), config.getJson(), "my-ciba"),
+                Clock.systemUTC());
+    }
+
+    @Override
+    protected Map<String, String> createUpstreamRequestParameters(String authReqId,
+                                                                  BackchannelAuthenticationRequest request)
+    {
+        if (!request.getSubject().startsWith("nin:"))
+        {
+            throw new BackchannelRequestRejectedException(OAuthError.invalid_request, "Unsupported login_hint");
+        }
+        return Map.of("scope", "openid profile", "login_hint", request.getSubject());
+    }
+}
+```
+
+Optional hooks:
+
+- `pollOnStart()`: poll once right after starting, so that data the provider only returns in pending token
+  responses can be included in the backchannel authentication response.
+- `createPendingResponseAttributes(errorDescription, state)`: attributes returned to the client while the request is
+  pending, e.g. a binding message or QR code data taken from the upstream `error_description`. It is called for every
+  `authorization_pending` response (not for `slow_down`, which keeps the previous attributes). The returned map
+  replaces the previous attributes, which are in `state.responseAttributes()`; return those to keep data the provider
+  only sends once. If the hook throws, the previous attributes are kept.
+- `onStarted(request, response, state)`: store extra data in the request state.
+- `createAuthenticationAttributes(claims, tokens, state)` and `contextClaimNames()`: by default the subject is the
+  upstream `sub`, token and authentication claims (`iss`, `aud`, `exp`, `acr`, `amr`, `auth_time`, ...) become
+  context attributes prefixed with `upstream_` (e.g. `upstream_acr`, so they do not collide with Curity's own `acr`,
+  `sid` and `auth_time`), and all other claims become subject attributes.
+
+Upstream errors `invalid_request`, `access_denied`, `unknown_user_id`, `expired_login_hint_token`,
+`missing_user_code`, `invalid_user_code` and `invalid_binding_message` are passed on to the client; any other
+upstream error becomes `server_error`. While polling, network errors, HTTP 5xx and `temporarily_unavailable` are
+treated as temporary: the request stays pending until it succeeds, fails or expires.
+
+#### Building blocks
+
+- `CibaClient`: calls the backchannel authentication endpoint and polls the token endpoint, returning a
+  `CibaTokenResult` (`Pending`, `SlowDown`, `Denied`, `Expired`, `Failed` or `Success`). The `error_description` is
+  kept on non-successful results. More result types may be added later, so handle unknown ones.
+- `BackchannelRequestState` / `BackchannelRequestStateStore`: immutable request state (upstream id, expiry, poll
+  interval, response attributes, extra data) persisted as JSON in the backchannel authenticator's `SessionManager`.
+- `ClientAuthentication`: `client_secret_basic` or `client_secret_post`; implement the interface for other methods.
+- `UserInfoClient` and `IdTokenVerifier`: userinfo calls and ID token verification, created from an
+  `OpenIdDiscoveryManagedObject`, which now also exposes `getUserInfoEndpoint()` and `getIssuer()`. The verifier
+  requires `exp` and allows 60 seconds of clock skew by default.
+
+`JwtValidator` has an additional `validateJwt` overload taking `JwtTimeValidation` (allowed clock skew, whether
+`exp` is required). The existing methods behave as before.
+
+### Client credentials tokens
+
+`ClientCredentialsTokenSource` obtains access tokens with the client credentials grant and caches them until shortly
+before they expire (30 seconds by default). It is thread safe; keep one in a managed object so the token is shared
+between requests, and call `invalidate()` when an API rejects the token.
+
+```java
+var tokens = new ClientCredentialsTokenSource(tokenEndpoint,
+        ClientAuthentication.clientSecretBasic(clientId, clientSecret), "signicat-api", httpClient, json);
+String accessToken = tokens.getAccessToken();
+```
