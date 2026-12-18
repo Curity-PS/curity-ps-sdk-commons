@@ -24,6 +24,8 @@ import org.jose4j.jwt.consumer.JwtConsumerBuilder;
 import org.jose4j.keys.resolvers.HttpsJwksVerificationKeyResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
 import se.curity.identityserver.sdk.Nullable;
 import se.curity.identityserver.sdk.service.HttpClient;
 
@@ -42,6 +44,7 @@ public final class JwksUriJwtValidator implements JwtValidator
     private final HttpsJwks _httpsJwks;
 
     private static final Logger _logger = LoggerFactory.getLogger(JwksUriJwtValidator.class);
+    private static final Marker MASK = MarkerFactory.getMarker("MASK");
 
     /**
      * Constructor
@@ -64,7 +67,8 @@ public final class JwksUriJwtValidator implements JwtValidator
         }
         catch (InvalidJwtException e)
         {
-            _logger.warn("Invalid JWT: {}", e.getMessage());
+            // The message of InvalidJwtException contains the claims of the token, which may be PII
+            _logger.warn(MASK, "Invalid JWT: {}", e.getMessage());
             throw new JwtValidationException(e);
         }
     }

@@ -22,6 +22,8 @@ import org.jose4j.jwt.consumer.JwtConsumer;
 import org.jose4j.jwt.consumer.JwtConsumerBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.MarkerFactory;
 import se.curity.identityserver.sdk.service.crypto.AsymmetricSignatureVerificationCryptoStore;
 
 import java.util.Set;
@@ -35,6 +37,7 @@ public final class ConfiguredKeyJwtValidator implements JwtValidator
     private final AsymmetricSignatureVerificationCryptoStore _cryptoStore;
 
     private static final Logger _logger = LoggerFactory.getLogger(ConfiguredKeyJwtValidator.class);
+    private static final Marker MASK = MarkerFactory.getMarker("MASK");
 
     /**
      * Constructor
@@ -56,7 +59,8 @@ public final class ConfiguredKeyJwtValidator implements JwtValidator
         }
         catch (InvalidJwtException e)
         {
-            _logger.warn("Invalid JWT: {}", e.getMessage());
+            // The message of InvalidJwtException contains the claims of the token, which may be PII
+            _logger.warn(MASK, "Invalid JWT: {}", e.getMessage());
             throw new JwtValidationException(e);
         }
     }
