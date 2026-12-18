@@ -17,32 +17,19 @@
 package io.curity.identityserver.plugins.oidc;
 
 import io.curity.identityserver.plugins.attributes.ValidatedJwtAttributes;
-import io.curity.identityserver.plugins.jwt.JwtTimeValidation;
 import io.curity.identityserver.plugins.jwt.JwtValidationException;
 import io.curity.identityserver.plugins.jwt.JwtValidator;
 
-import java.time.Duration;
-import java.util.Set;
-
 /**
- * Verifies ID tokens issued by an upstream OpenID Connect provider to this client: signature, issuer, audience,
- * presence of a subject, and that {@code exp} is present and has not passed. A clock skew of
- * {@link #DEFAULT_ALLOWED_CLOCK_SKEW} is allowed unless configured otherwise.
- * <p>
- * The time based checks depend on {@link JwtValidator#validateJwt(String, String, String, Set, JwtTimeValidation)};
- * the validators in this library support it.
+ * Verifies ID tokens issued by an upstream OpenID Connect provider to this client: signature, issuer, audience and
+ * presence of a subject. {@code exp} and {@code nbf} are checked when present, without clock skew; a token without
+ * {@code exp} is accepted.
  */
 public final class IdTokenVerifier
 {
-    /**
-     * The clock skew allowed when validating {@code exp}, {@code nbf} and {@code iat}, unless configured otherwise.
-     */
-    public static final Duration DEFAULT_ALLOWED_CLOCK_SKEW = Duration.ofSeconds(60);
-
     private final JwtValidator _jwtValidator;
     private final String _issuer;
     private final String _clientId;
-    private final JwtTimeValidation _timeValidation;
 
     /**
      * @param jwtValidator validator holding the provider keys
@@ -51,21 +38,9 @@ public final class IdTokenVerifier
      */
     public IdTokenVerifier(JwtValidator jwtValidator, String issuer, String clientId)
     {
-        this(jwtValidator, issuer, clientId, DEFAULT_ALLOWED_CLOCK_SKEW);
-    }
-
-    /**
-     * @param jwtValidator     validator holding the provider keys
-     * @param issuer           the expected {@code iss} claim
-     * @param clientId         the expected {@code aud} claim
-     * @param allowedClockSkew how much the clocks of the provider and this server may differ
-     */
-    public IdTokenVerifier(JwtValidator jwtValidator, String issuer, String clientId, Duration allowedClockSkew)
-    {
         _jwtValidator = jwtValidator;
         _issuer = issuer;
         _clientId = clientId;
-        _timeValidation = new JwtTimeValidation(allowedClockSkew, true);
     }
 
     /**
@@ -89,6 +64,6 @@ public final class IdTokenVerifier
      */
     public ValidatedJwtAttributes verify(String idToken)
     {
-        return _jwtValidator.validateJwt(idToken, _issuer, _clientId, Set.of(), _timeValidation);
+        return _jwtValidator.validateJwt(idToken, _issuer, _clientId);
     }
 }

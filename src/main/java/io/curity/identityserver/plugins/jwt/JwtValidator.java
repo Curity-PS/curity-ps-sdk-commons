@@ -44,27 +44,4 @@ public interface JwtValidator
                                        String issuer,
                                        String audience,
                                        Set<String> excludeClaims) throws JwtValidationException;
-
-    /**
-     * Validates a JWT like {@link #validateJwt(String, String, String, Set)}, with explicit options for the time
-     * based claims.
-     * <p>
-     * The default implementation ignores {@code timeValidation} and validates with
-     * {@link JwtTimeValidation#DEFAULT}. The validators in this library override it.
-     *
-     * @param jwt            to validate
-     * @param issuer         String that has to match the `iss` claim of the JWT
-     * @param audience       String that has to be in the `aud` claim of the JWT
-     * @param excludeClaims  claims to leave out of the result
-     * @param timeValidation options for validating {@code exp}, {@code nbf} and {@code iat}
-     * @return Map of claims in the JWT
-     */
-    default ValidatedJwtAttributes validateJwt(String jwt,
-                                               String issuer,
-                                               String audience,
-                                               Set<String> excludeClaims,
-                                               JwtTimeValidation timeValidation) throws JwtValidationException
-    {
-        return validateJwt(jwt, issuer, audience, excludeClaims);
-    }
 }

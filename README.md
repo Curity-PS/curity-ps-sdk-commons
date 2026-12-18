@@ -483,11 +483,7 @@ treated as temporary: the request stays pending until it succeeds, fails or expi
   interval, response attributes, extra data) persisted as JSON in the backchannel authenticator's `SessionManager`.
 - `ClientAuthentication`: `client_secret_basic` or `client_secret_post`; implement the interface for other methods.
 - `UserInfoClient` and `IdTokenVerifier`: userinfo calls and ID token verification, created from an
-  `OpenIdDiscoveryManagedObject`, which now also exposes `getUserInfoEndpoint()` and `getIssuer()`. The verifier
-  requires `exp` and allows 60 seconds of clock skew by default.
-
-`JwtValidator` has an additional `validateJwt` overload taking `JwtTimeValidation` (allowed clock skew, whether
-`exp` is required). The existing methods behave as before.
+  `OpenIdDiscoveryManagedObject`, which now also exposes `getUserInfoEndpoint()` and `getIssuer()`.
 
 ### Client credentials tokens
 

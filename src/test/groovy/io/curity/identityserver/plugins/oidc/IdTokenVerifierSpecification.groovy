@@ -23,8 +23,6 @@ import io.curity.identityserver.test.utils.TestHttpClient
 import spock.lang.AutoCleanup
 import spock.lang.Specification
 
-import java.time.Duration
-
 class IdTokenVerifierSpecification extends Specification {
 
     @AutoCleanup
@@ -41,39 +39,9 @@ class IdTokenVerifierSpecification extends Specification {
         claims.subject == "user-1"
     }
 
-    def "An ID token without exp is rejected, although the plain validator accepts it"() {
-        given:
-        def token = idToken([exp: null])
-
+    def "An expired ID token is rejected"() {
         when:
-        verifier.verify(token)
-
-        then:
-        thrown(JwtValidationException)
-
-        and: "The existing validator behavior is unchanged"
-        validator.validateJwt(token, provider.issuer, provider.clientId).subject == "user-1"
-    }
-
-    def "Clock skew up to the allowed amount is tolerated"() {
-        expect:
-        verifier.verify(idToken([nbf: now() + 30])).subject == "user-1"
-    }
-
-    def "Clock skew beyond the allowed amount is rejected"() {
-        when:
-        verifier.verify(idToken([nbf: now() + 120]))
-
-        then:
-        thrown(JwtValidationException)
-    }
-
-    def "The allowed clock skew is configurable"() {
-        given:
-        def strict = new IdTokenVerifier(validator, provider.issuer, provider.clientId, Duration.ZERO)
-
-        when:
-        strict.verify(idToken([nbf: now() + 30]))
+        verifier.verify(idToken([exp: now() - 60]))
 
         then:
         thrown(JwtValidationException)
