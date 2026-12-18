@@ -148,6 +148,27 @@ public final class OpenIdDiscoveryManagedObject<T extends Configuration> extends
     }
 
     /**
+     * Get the userinfo endpoint URI from the provider metadata
+     *
+     * @return the userinfo endpoint URI
+     */
+    public URI getUserInfoEndpoint()
+    {
+        return URI.create(getConfiguredString("userinfo_endpoint"));
+    }
+
+    /**
+     * Get the issuer from the provider metadata. Use this value when validating the {@code iss} claim of tokens,
+     * since it may differ in form (e.g. a trailing slash) from the configured issuer URI.
+     *
+     * @return the issuer
+     */
+    public String getIssuer()
+    {
+        return getConfiguredString("issuer");
+    }
+
+    /**
      * Get the JWT validator, configured with the JWKS URI from the provider metadata
      *
      * @return the JWT validator
