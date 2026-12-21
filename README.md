@@ -353,6 +353,17 @@ You can optionally exclude specific claims from the validated result:
 var attributes = validator.validateJwt(jwtToken, issuer, audience, Set.of("nbf", "iat"));
 ```
 
+By default `exp` and `nbf` are checked only when present, without clock skew. To allow clock skew or require `exp`,
+pass a `JwtTimeValidation`:
+
+```java
+var timeValidation = new JwtTimeValidation(Duration.ofSeconds(60), true); // allowed clock skew, require exp
+var attributes = validator.validateJwt(jwtToken, issuer, audience, Set.of(), timeValidation);
+```
+
+`JwksUriJwtValidator` and `ConfiguredKeyJwtValidator` support it. Other `JwtValidator` implementations ignore the
+options unless they override the method.
+
 #### `ValidatedJwtAttributes`
 
 A typed wrapper over the validated JWT claims map with null-safe getters:
