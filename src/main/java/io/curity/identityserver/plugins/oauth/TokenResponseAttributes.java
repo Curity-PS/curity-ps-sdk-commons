@@ -16,6 +16,7 @@
 
 package io.curity.identityserver.plugins.oauth;
 
+import io.curity.identityserver.plugins.utils.NullUtils;
 import se.curity.identityserver.sdk.Nullable;
 import se.curity.identityserver.sdk.attribute.Attributes;
 
@@ -53,12 +54,12 @@ public final class TokenResponseAttributes extends Attributes
     /**
      * Returns the id token from the token response.
      *
-     * @return The string value of the refresh token or null if not present
+     * @return The string value of the id token or null if not present
      */
     @Nullable
     public String getIdToken()
     {
-        return get("id_token").getValueOfType(String.class);
+        return NullUtils.map(get("id_token"), attribute -> attribute.getOptionalValueOfType(String.class));
     }
 
     /**
@@ -69,7 +70,7 @@ public final class TokenResponseAttributes extends Attributes
     @Nullable
     public String getRefreshToken()
     {
-        return get("refresh_token").getValueOfType(String.class);
+        return NullUtils.map(get("refresh_token"), attribute -> attribute.getOptionalValueOfType(String.class));
     }
 
     /**
